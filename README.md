@@ -1,0 +1,1 @@
+# Paralel_ta_rozpodil_obchyslennia

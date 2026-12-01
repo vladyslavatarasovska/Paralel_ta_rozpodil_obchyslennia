@@ -1,1 +1,206 @@
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <limits>
+#include <iomanip>
+#include <random>
+#include <omp.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+using namespace std;
+long long readNum(const string& prompt, long long lo, long long hi) {
+    string s;
+    while (true) {
+        cout << prompt;
+        if (!(cin >> s)) exit(0);
+        try { size_t p; long long x = stoll(s, &p); if (p == s.size() && x >= lo && x <= hi) return x; } catch (...) {}
+        cout << "Помилка: введіть ціле число від " << lo << " до " << hi << ".\n";
+    }
+}
+inline double poly(double a, double b) {
+    return 1.1 * a * a - 0.6 * a * b + 0.9 * b * b + 0.3 * a - 1.7 * b + 2.2;
+}
+double polySeq(const vector<double>& A, const vector<double>& B, vector<double>& C) {
+    double sum = 0;
+    for (size_t i = 0; i < A.size(); i++) { C[i] = poly(A[i], B[i]); sum += C[i]; }
+    return sum;
+}
+double polyPar(const vector<double>& A, const vector<double>& B, vector<double>& C, int threads) {
+    double sum = 0;
+    long long n = A.size();
+#pragma omp parallel for num_threads(threads) reduction(+:sum) schedule(static)
+    for (long long i = 0; i < n; i++) { C[i] = poly(A[i], B[i]); sum += C[i]; }
+    return sum;
+}
+void task1() {
+    long long n = readNum("Розмір масивів N (10000..1000000): ", 10000, 1000000);
+    int t1 = (int)readNum("Кількість потоків, варіант 1 (1..64): ", 1, 64);
+    int t2 = (int)readNum("Кількість потоків, варіант 2 (1..64): ", 1, 64);
+    const int REP = 100;                        // повторів для стабільного заміру
+    vector<double> A(n), B(n), C(n);
+    mt19937 gen(42); uniform_real_distribution<double> dist(-10.0, 10.0);
+    for (long long i = 0; i < n; i++) { A[i] = dist(gen); B[i] = dist(gen); }
+    double s = 0, t0 = omp_get_wtime();
+    for (int r = 0; r < REP; r++) s = polySeq(A, B, C);
+    double tSeq = (omp_get_wtime() - t0) / REP;
+    double s1 = 0; t0 = omp_get_wtime();
+    for (int r = 0; r < REP; r++) s1 = polyPar(A, B, C, t1);
+    double tP1 = (omp_get_wtime() - t0) / REP;
+    double s2 = 0; t0 = omp_get_wtime();
+    for (int r = 0; r < REP; r++) s2 = polyPar(A, B, C, t2);
+    double tP2 = (omp_get_wtime() - t0) / REP;
+    cout << fixed << setprecision(6);
+    cout << "\nN = " << n << ", середній час одного проходу (" << REP << " повторів):\n";
+    cout << "Послідовно:        " << tSeq * 1000 << " мс, сума C = " << setprecision(3) << s << setprecision(6) << "\n";
+    cout << "OpenMP, " << setw(2) << t1 << " потоки: " << tP1 * 1000 << " мс, сума C = " << setprecision(3) << s1 << setprecision(6) << ", прискорення " << setprecision(2) << tSeq / tP1 << setprecision(6) << "\n";
+    cout << "OpenMP, " << setw(2) << t2 << " потоки: " << tP2 * 1000 << " мс, сума C = " << setprecision(3) << s2 << setprecision(6) << ", прискорення " << setprecision(2) << tSeq / tP2 << setprecision(6) << "\n";
+    cout.unsetf(ios::fixed);
+}
+const long long INF = numeric_limits<long long>::max() / 4;
+const long long NEG_INF = -INF;
+typedef vector<vector<long long>> Mat;
+typedef vector<vector<int>> IMat;
+bool parseCell(const string& s, long long& v) {
+    if (s == "INF" || s == "inf" || s == "Inf" || s == "\xE2\x88\x9E") { v = INF; return true; }
+    try { size_t p; long long x = stoll(s, &p); if (p != s.size() || x > 1000000000LL || x < -1000000000LL) return false; v = x; return true; }
+    catch (...) { return false; }
+}
+bool readMatrix(istream& in, Mat& d) {
+    string tok; int n;
+    if (!(in >> tok)) return false;
+    try { n = stoi(tok); } catch (...) { cout << "Помилка: n має бути цілим числом.\n"; return false; }
+    if (n < 1 || n > 3000) { cout << "Помилка: n має бути від 1 до 3000.\n"; return false; }
+    d.assign(n, vector<long long>(n));
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) {
+            if (!(in >> tok)) { cout << "Помилка: замало елементів у матриці.\n"; return false; }
+            if (!parseCell(tok, d[i][j])) { cout << "Помилка: некоректне значення '" << tok << "'.\n"; return false; }
+        }
+    for (int i = 0; i < n; i++) d[i][i] = 0;
+    return true;
+}
+void initNext(const Mat& d, IMat& nxt) {
+    int n = d.size(); nxt.assign(n, vector<int>(n, -1));
+    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) if (d[i][j] < INF) nxt[i][j] = j;
+}
+void markNegative(Mat& d, IMat& nxt) {
+    int n = d.size();
+    for (int k = 0; k < n; k++)
+        if (d[k][k] < 0)
+            for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
+                if (d[i][k] < INF && d[k][j] < INF) { d[i][j] = NEG_INF; nxt[i][j] = -1; }
+}
+void floydSeq(Mat& d, IMat& nxt) {
+    int n = d.size(); initNext(d, nxt);
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < n; i++) {
+            if (d[i][k] >= INF) continue;
+            for (int j = 0; j < n; j++)
+                if (d[k][j] < INF && d[i][k] + d[k][j] < d[i][j]) { d[i][j] = d[i][k] + d[k][j]; nxt[i][j] = nxt[i][k]; }
+        }
+    markNegative(d, nxt);
+}
+void floydPar(Mat& d, IMat& nxt, int threads, vector<double>& busy) {
+    int n = d.size(); initNext(d, nxt);
+    vector<long long> rowk(n), colk(n);
+    vector<int> nxtColk(n);
+    busy.assign(threads, 0.0);
+#pragma omp parallel num_threads(threads)
+    {
+        int tid = omp_get_thread_num();
+        double my = 0;
+        for (int k = 0; k < n; k++) {
+#pragma omp single
+            for (int t = 0; t < n; t++) { rowk[t] = d[k][t]; colk[t] = d[t][k]; nxtColk[t] = nxt[t][k]; }
+            double t0 = omp_get_wtime();
+#pragma omp for schedule(static) nowait
+            for (int i = 0; i < n; i++) {
+                if (colk[i] >= INF) continue;
+                for (int j = 0; j < n; j++)
+                    if (rowk[j] < INF && colk[i] + rowk[j] < d[i][j]) { d[i][j] = colk[i] + rowk[j]; nxt[i][j] = nxtColk[i]; }
+            }
+            my += omp_get_wtime() - t0;
+#pragma omp barrier
+        }
+        busy[tid] = my;
+    }
+    markNegative(d, nxt);
+}
+string cell(long long v) { return v >= INF ? "INF" : (v <= NEG_INF ? "-INF" : to_string(v)); }
+void printResult(const Mat& d, const IMat& nxt) {
+    int n = d.size();
+    if (n > 15) { cout << "Матриці не виводяться (n > 15).\n"; return; }
+    cout << "Матриця мінімальних відстаней:\n     ";
+    for (int j = 0; j < n; j++) cout << setw(6) << j + 1;
+    cout << "\n";
+    for (int i = 0; i < n; i++) { cout << setw(4) << i + 1 << " "; for (int j = 0; j < n; j++) cout << setw(6) << cell(d[i][j]); cout << "\n"; }
+    cout << "Матриця шляхів (наступна вершина на шляху i -> j):\n     ";
+    for (int j = 0; j < n; j++) cout << setw(4) << j + 1;
+    cout << "\n";
+    for (int i = 0; i < n; i++) { cout << setw(4) << i + 1 << " "; for (int j = 0; j < n; j++) cout << setw(4) << (nxt[i][j] < 0 ? string("-") : to_string(nxt[i][j] + 1)); cout << "\n"; }
+}
+void printPair(const Mat& d, const IMat& nxt, int u, int v) {
+    cout << "Відстань " << u + 1 << " -> " << v + 1 << ": " << cell(d[u][v]) << "\nШлях: ";
+    if (d[u][v] >= INF) cout << "шляху немає\n";
+    else if (d[u][v] <= NEG_INF) cout << "проходить через від'ємний цикл\n";
+    else { cout << u + 1; for (int c = u; c != v;) { c = nxt[c][v]; cout << " -> " << c + 1; } cout << "\n"; }
+}
+void task2(Mat& w) {
+    cout << "\n1. Завантажити матрицю з файлу\n2. Згенерувати випадковий граф (для замірів часу)\n3. Всі пари\n4. Одна пара\n5. Порівняти час (послідовно / 2 варіанти потоків)\n0. Назад\n";
+    int ch = (int)readNum("Ваш вибір: ", 0, 5);
+    if (ch == 0) return;
+    if (ch == 1) {
+        string name; cout << "Ім'я файлу: "; cin >> name; ifstream f(name);
+        if (!f) { cout << "Не вдалося відкрити файл.\n"; return; }
+        if (readMatrix(f, w)) cout << "Завантажено граф, n = " << w.size() << "\n"; else w.clear();
+        return;
+    }
+    if (ch == 2) {
+        int n = (int)readNum("Кількість вершин (10..3000): ", 10, 3000);
+        mt19937 g(7); uniform_int_distribution<int> wd(1, 100), pr(0, 99);
+        w.assign(n, vector<long long>(n, INF));
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) w[i][j] = (i == j) ? 0 : (pr(g) < 30 ? wd(g) : INF);
+        cout << "Згенеровано граф, n = " << n << "\n";
+        return;
+    }
+    if (w.empty()) { cout << "Спочатку задайте матрицю.\n"; return; }
+    int threads = (ch == 5) ? 0 : (int)readNum("Кількість потоків (1..64): ", 1, 64);
+    Mat d; IMat nxt; vector<double> busy;
+    if (ch == 3 || ch == 4) {
+        d = w; double t0 = omp_get_wtime(); floydPar(d, nxt, threads, busy); double tot = omp_get_wtime() - t0;
+        if (ch == 3) printResult(d, nxt);
+        else { int n = w.size(); int u = (int)readNum("Початкова вершина: ", 1, n) - 1, v = (int)readNum("Кінцева вершина: ", 1, n) - 1; printPair(d, nxt, u, v); }
+        cout << fixed << setprecision(3);
+        for (int t = 0; t < threads; t++) cout << "Потік " << t << ": " << busy[t] * 1000 << " мс\n";
+        cout << "Загальний час: " << tot * 1000 << " мс\n"; cout.unsetf(ios::fixed);
+        return;
+    }
+    int t1 = (int)readNum("Кількість потоків, варіант 1 (1..64): ", 1, 64);
+    int t2 = (int)readNum("Кількість потоків, варіант 2 (1..64): ", 1, 64);
+    Mat ds = w; IMat ns; double t0 = omp_get_wtime(); floydSeq(ds, ns); double tSeq = omp_get_wtime() - t0;
+    cout << fixed << setprecision(3) << "n = " << w.size() << "\nПослідовна версія: час основного потоку " << tSeq * 1000 << " мс\n";
+    for (int T : {t1, t2}) {
+        d = w; t0 = omp_get_wtime(); floydPar(d, nxt, T, busy); double tot = omp_get_wtime() - t0;
+        cout << "Паралельна версія, " << T << " потоки:\n";
+        for (int t = 0; t < T; t++) cout << "  потік " << t << ": " << busy[t] * 1000 << " мс\n";
+        cout << "  загальний час: " << tot * 1000 << " мс, прискорення " << setprecision(2) << tSeq / tot << setprecision(3)
+             << (d == ds ? ", результат збігається з послідовним" : ", РЕЗУЛЬТАТ ВІДРІЗНЯЄТЬСЯ") << "\n";
+    }
+    cout.unsetf(ios::fixed);
+}
 
+int main() {
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8); SetConsoleCP(CP_UTF8);
+#endif
+    cout << "Доступно процесорів: " << omp_get_num_procs() << "\n";
+    Mat w;
+    while (true) {
+        cout << "\n=== Лабораторна 3 (OpenMP) ===\n1. Завдання 1: сума поліномів\n2. Завдання 2: Флойд-Уоршелл\n0. Вихід\n";
+        int ch = (int)readNum("Ваш вибір: ", 0, 2);
+        if (ch == 0) break;
+        if (ch == 1) task1(); else task2(w);
+    }
+}

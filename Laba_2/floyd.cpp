@@ -87,7 +87,7 @@ void printMatrix(const vector<vector<long long>>& d, const string& title) {
 }
 void printNext(const vector<vector<int>>& nxt) {
     int n = nxt.size();
-    cout << "Матриця шляхів (наступна вершина на шляху i -> j, '-' - шляху немає):\n";
+    cout << "Матриця шляхів (наступна вершина на шляху i -> j, '-' - шляху немає):\n     ";
     for (int j = 0; j < n; j++) cout << setw(4) << j + 1;
     cout << "\n";
     for (int i = 0; i < n; i++) {
@@ -111,6 +111,12 @@ int readChoice(const string& prompt, int lo, int hi) {
         try { size_t p; int x = stoi(s, &p); if (p == s.size() && x >= lo && x <= hi) return x; } catch (...) {}
         cout << "Помилка: введіть число від " << lo << " до " << hi << ".\n";
     }
+}
+// Пауза, щоб результат не "з'їхав" угору під меню
+void pause() {
+    cout << "\nНатисніть Enter, щоб повернутися до меню...";
+    cin.ignore(numeric_limits<streamsize>::max(), '\n'); // прибираємо Enter після останнього введеного числа
+    cin.get();                                           // чекаємо, поки користувач натисне Enter
 }
 int main() {
 #ifdef _WIN32
@@ -150,6 +156,7 @@ int main() {
                 cout << "Відстань " << u + 1 << " -> " << v + 1 << ": " << cell(d[u][v]) << "\n";
                 cout << "Шлях: " << pathStr(d, nxt, u, v) << "\n";
             }
+            pause();
         }
     }
     return 0;

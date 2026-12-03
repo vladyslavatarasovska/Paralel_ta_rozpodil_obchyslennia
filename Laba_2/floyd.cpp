@@ -19,10 +19,21 @@ bool parseCell(const string& s, long long& v) {
         v = x; return true;
     } catch (...) { return false; }
 }
+// Прибирає пробіли, \r і лапки на початку та в кінці рядка
+// (лапки з'являються, якщо скопіювати шлях через "Копіювати як шлях" у Провіднику)
+string trimName(string s) {
+    const string junk = " \t\r\n\"'";
+    size_t b = s.find_first_not_of(junk);
+    if (b == string::npos) return "";
+    size_t e = s.find_last_not_of(junk);
+    return s.substr(b, e - b + 1);
+}
 bool readMatrix(istream& in, vector<vector<long long>>& d, bool interactive) {
     string tok; int n;
     if (interactive) cout << "Кількість вершин n (1..100): ";
     if (!(in >> tok)) return false;
+    // Блокнот може зберегти файл з BOM (EF BB BF) на початку - прибираємо його
+    if (tok.size() >= 3 && tok.compare(0, 3, "\xEF\xBB\xBF") == 0) tok.erase(0, 3);
     try { n = stoi(tok); } catch (...) { cout << "Помилка: n має бути цілим числом.\n"; return false; }
     if (n < 1 || n > 100) { cout << "Помилка: n має бути від 1 до 100.\n"; return false; }
     d.assign(n, vector<long long>(n));
@@ -112,14 +123,19 @@ int main() {
         int ch = readChoice("Ваш вибір: ", 0, 4);
         if (ch == 0) break;
         if (ch == 1) {
-            string name; cout << "Ім'я файлу: "; cin >> name;
+            string name;
+            cout << "Ім'я файлу: ";
+            cin.ignore(numeric_limits<streamsize>::max(), '\n'); // прибираємо Enter після вибору пункту меню
+            getline(cin, name);                                   // читаємо весь рядок, разом із пробілами
+            name = trimName(name);
+            if (name.empty()) { cout << "Помилка: ім'я файлу порожнє.\n"; continue; }
             ifstream f(name);
-            if (!f) { cout << "Не вдалося відкрити файл.\n"; continue; }
-            if (readMatrix(f, w, false)) {printMatrix(w, "Матриця відстаней:"); } else w.clear();
+            if (!f) { cout << "Не вдалося відкрити файл \"" << name << "\".\n"; continue; }
+            if (readMatrix(f, w, false)) { printMatrix(w, "Матриця відстаней:"); } else w.clear();
         } else if (ch == 2) {
-            if (!readMatrix(cin, w, true)) {w.clear(); cin.clear(); cin.ignore(numeric_limits<streamsize>::max(), '\n');}
+            if (!readMatrix(cin, w, true)) { w.clear(); cin.clear(); cin.ignore(numeric_limits<streamsize>::max(), '\n'); }
         } else {
-            if (w.empty()) {cout << "Спочатку задайте матрицю.\n"; continue;}
+            if (w.empty()) { cout << "Спочатку задайте матрицю.\n"; continue; }
             d = w; floyd(d, nxt);
             bool neg = false;
             for (size_t i = 0; i < d.size(); i++) if (d[i][i] < 0) neg = true;

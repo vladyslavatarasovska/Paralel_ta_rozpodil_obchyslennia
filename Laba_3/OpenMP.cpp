@@ -6,6 +6,7 @@
 #include <iomanip>
 #include <random>
 #include <omp.h>
+#include <cmath>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -39,23 +40,47 @@ void task1() {
     int t1 = (int)readNum("Кількість потоків, варіант 1 (1..64): ", 1, 64);
     int t2 = (int)readNum("Кількість потоків, варіант 2 (1..64): ", 1, 64);
     const int REP = 100;                        // повторів для стабільного заміру
-    vector<double> A(n), B(n), C(n);
+    vector<double> A(n), B(n), C(n), Cp(n);
     mt19937 gen(42); uniform_real_distribution<double> dist(-10.0, 10.0);
     for (long long i = 0; i < n; i++) { A[i] = dist(gen); B[i] = dist(gen); }
     double s = 0, t0 = omp_get_wtime();
     for (int r = 0; r < REP; r++) s = polySeq(A, B, C);
     double tSeq = (omp_get_wtime() - t0) / REP;
     double s1 = 0; t0 = omp_get_wtime();
-    for (int r = 0; r < REP; r++) s1 = polyPar(A, B, C, t1);
+    for (int r = 0; r < REP; r++) s1 = polyPar(A, B, Cp, t1);
     double tP1 = (omp_get_wtime() - t0) / REP;
+    double diff1 = 0;
+    for (long long i = 0; i < n; i++) diff1 = max(diff1, fabs(Cp[i] - C[i]));
     double s2 = 0; t0 = omp_get_wtime();
-    for (int r = 0; r < REP; r++) s2 = polyPar(A, B, C, t2);
+    for (int r = 0; r < REP; r++) s2 = polyPar(A, B, Cp, t2);
     double tP2 = (omp_get_wtime() - t0) / REP;
-    cout << fixed << setprecision(6);
-    cout << "\nN = " << n << ", середній час одного проходу (" << REP << " повторів):\n";
-    cout << "Послідовно:        " << tSeq * 1000 << " мс, сума C = " << setprecision(3) << s << setprecision(6) << "\n";
-    cout << "OpenMP, " << setw(2) << t1 << " потоки: " << tP1 * 1000 << " мс, сума C = " << setprecision(3) << s1 << setprecision(6) << ", прискорення " << setprecision(2) << tSeq / tP1 << setprecision(6) << "\n";
-    cout << "OpenMP, " << setw(2) << t2 << " потоки: " << tP2 * 1000 << " мс, сума C = " << setprecision(3) << s2 << setprecision(6) << ", прискорення " << setprecision(2) << tSeq / tP2 << setprecision(6) << "\n";
+    double diff2 = 0;
+    for (long long i = 0; i < n; i++) diff2 = max(diff2, fabs(Cp[i] - C[i]));
+    cout << fixed << setprecision(3);
+    cout << "\nN = " << n << ", середній час одного проходу (" << REP << " повторів)\n\n";
+    cout << "Версія       Потоків   Час, мс   S = T1/Tp   E = S/p   Сума C\n";
+    cout << "-----------------------------------------------------------------\n";
+    cout << "Послідовна   " << setw(7) << 1 << setw(10) << tSeq * 1000 << setw(12) << 1.0 << setw(9) << "100%" << "   " << s << "\n";
+    int th[2] = {t1, t2}; double tp[2] = {tP1, tP2}, sp[2] = {s1, s2};
+    for (int v = 0; v < 2; v++) {
+        double S = tSeq / tp[v], E = S / th[v] * 100;
+        cout << "OpenMP       " << setw(7) << th[v] << setw(10) << tp[v] * 1000 << setw(12) << S
+             << setw(8) << setprecision(1) << E << "%" << setprecision(3) << "   " << sp[v] << "\n";
+    }
+    bool same = (s1 - s) / s < 1e-9 && (s - s1) / s < 1e-9 && (s2 - s) / s < 1e-9 && (s - s2) / s < 1e-9;
+    cout << "\nСуми C " << (same ? "однакові - паралельні версії рахують правильно" : "РІЗНІ - перевірте програму") << "\n";
+    cout << fixed << setprecision(4);
+    cout << "\nПеревірка: перші 5 елементів (послідовно і паралельно на " << t2 << " потоках)\n";
+    cout << "  i        A[i]        B[i]   C[i] посл.   C[i] парал.\n";
+    for (int i = 0; i < 5; i++)
+        cout << setw(3) << i << setw(12) << A[i] << setw(12) << B[i] << setw(13) << C[i] << setw(14) << Cp[i] << "\n";
+    double a = A[0], b = B[0];
+    cout << "\nРучна перевірка C[0] = 1.1*A^2 - 0.6*A*B + 0.9*B^2 + 0.3*A - 1.7*B + 2.2\n";
+    cout << "  = " << 1.1 * a * a << " + " << -0.6 * a * b << " + " << 0.9 * b * b << " + " << 0.3 * a
+         << " + " << -1.7 * b << " + " << 2.2 << " = " << 1.1 * a * a - 0.6 * a * b + 0.9 * b * b + 0.3 * a - 1.7 * b + 2.2 << "\n";
+    cout << "\nМаксимальна різниця C між послідовною і паралельною версіями по всіх " << n << " елементах:\n";
+    cout << "  " << t1 << " потоки: " << diff1 << ",  " << t2 << " потоки: " << diff2
+         << ((diff1 == 0 && diff2 == 0) ? "  -> результати однакові\n" : "  -> є розбіжності\n");
     cout.unsetf(ios::fixed);
 }
 const long long INF = numeric_limits<long long>::max() / 4;

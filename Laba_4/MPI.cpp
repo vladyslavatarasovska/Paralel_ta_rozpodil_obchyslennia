@@ -4,6 +4,9 @@
 #include <string>
 #include <random>
 #include <iomanip>
+#include <cmath>
+#include <cstdlib>
+#include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -35,7 +38,7 @@ int main(int argc, char** argv) {
     MPI_Bcast(&n, 1, MPI_LONG_LONG, 0, MPI_COMM_WORLD);
     if (n < 0) {MPI_Finalize(); return 1;}
     const int REP = 100;
-    vector<double> A, B, C;
+    vector<double> A, B, C, Cs;
     double tSeq = 0, sumSeq = 0;
     if (rank == 0) {
         A.resize(n); B.resize(n); C.resize(n);
@@ -47,6 +50,7 @@ int main(int argc, char** argv) {
             for (long long i = 0; i < n; i++) { C[i] = poly(A[i], B[i]); sumSeq += C[i]; }
         }
         tSeq = (MPI_Wtime() - t0) / REP;
+        Cs = C;
     }
     vector<int> counts(size), displs(size);
     for (int p = 0; p < size; p++) {
@@ -78,7 +82,23 @@ int main(int argc, char** argv) {
             cout << "  процес " << p << ": обчислення " << counts[p] << " елементів, " << comp[p] * 1000 << " мс\n";
         cout << "MPI (з пересиланням):  " << tPar * 1000 << " мс, сума C = " << setprecision(3) << sumPar << setprecision(4) << "\n";
         cout << "Прискорення: " << setprecision(2) << tSeq / tPar << "\n";
+        double diff = 0;
+        for (long long i = 0; i < n; i++) diff = max(diff, fabs(C[i] - Cs[i]));
+        cout << setprecision(4) << "\nПеревірка: перші 5 елементів (послідовно і з MPI)\n";
+        cout << "  i        A[i]        B[i]   C[i] посл.     C[i] MPI\n";
+        for (int i = 0; i < 5; i++)
+            cout << setw(3) << i << setw(12) << A[i] << setw(12) << B[i] << setw(13) << Cs[i] << setw(13) << C[i] << "\n";
+        double a = A[0], b = B[0];
+        cout << "\nРучна перевірка C[0] = 1.25*A^2 - 0.55*A*B + 0.95*B^2 + 0.4*A - 1.5*B + 2.5\n";
+        cout << "  = " << 1.25 * a * a << " + " << -0.55 * a * b << " + " << 0.95 * b * b << " + " << 0.4 * a
+             << " + " << -1.5 * b << " + " << 2.5 << " = " << poly(a, b) << "\n";
+        cout << "\nМаксимальна різниця C між послідовною і MPI-версією по всіх " << n << " елементах: " << diff
+             << (diff == 0 ? "  -> результати однакові\n" : "  -> є розбіжності\n");
+#ifdef _WIN32
+        system("pause");
+#endif
     }
     MPI_Finalize();
     return 0;
 }
+

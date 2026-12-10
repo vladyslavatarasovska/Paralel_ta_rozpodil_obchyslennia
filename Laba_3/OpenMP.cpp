@@ -183,11 +183,19 @@ void task2(Mat& w) {
         return;
     }
     if (ch == 2) {
-        int n = (int)readNum("Кількість вершин (10..3000): ", 10, 3000);
+        int n = (int)readNum("Кількість вершин (2..3000): ", 2, 3000);
         mt19937 g(7); uniform_int_distribution<int> wd(1, 100), pr(0, 99);
         w.assign(n, vector<long long>(n, INF));
         for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) w[i][j] = (i == j) ? 0 : (pr(g) < 30 ? wd(g) : INF);
-        cout << "Згенеровано граф, n = " << n << "\n";
+        int edges = 0;
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) if (i != j && w[i][j] < INF) edges++;
+        cout << "Згенеровано граф: " << n << " вершин, " << edges << " ребер (ймовірність ребра 30%, ваги 1..100)\n";
+        if (n <= 15) {
+            cout << "Матриця відстаней згенерованого графа:\n     ";
+            for (int j = 0; j < n; j++) cout << setw(6) << j + 1;
+            cout << "\n";
+            for (int i = 0; i < n; i++) { cout << setw(4) << i + 1 << " "; for (int j = 0; j < n; j++) cout << setw(6) << cell(w[i][j]); cout << "\n"; }
+        } else cout << "Матриця не виводиться (n > 15), але граф збережено для пунктів 3, 4, 5.\n";
         return;
     }
     if (w.empty()) { cout << "Спочатку задайте матрицю.\n"; return; }
@@ -205,13 +213,28 @@ void task2(Mat& w) {
     int t1 = (int)readNum("Кількість потоків, варіант 1 (1..64): ", 1, 64);
     int t2 = (int)readNum("Кількість потоків, варіант 2 (1..64): ", 1, 64);
     Mat ds = w; IMat ns; double t0 = omp_get_wtime(); floydSeq(ds, ns); double tSeq = omp_get_wtime() - t0;
-    cout << fixed << setprecision(3) << "n = " << w.size() << "\nПослідовна версія: час основного потоку " << tSeq * 1000 << " мс\n";
-    for (int T : {t1, t2}) {
-        d = w; t0 = omp_get_wtime(); floydPar(d, nxt, T, busy); double tot = omp_get_wtime() - t0;
-        cout << "Паралельна версія, " << T << " потоки:\n";
-        for (int t = 0; t < T; t++) cout << "  потік " << t << ": " << busy[t] * 1000 << " мс\n";
-        cout << "  загальний час: " << tot * 1000 << " мс, прискорення " << setprecision(2) << tSeq / tot << setprecision(3)
-             << (d == ds ? ", результат збігається з послідовним" : ", РЕЗУЛЬТАТ ВІДРІЗНЯЄТЬСЯ") << "\n";
+    int th[2] = {t1, t2}; double tot[2]; bool ok[2]; vector<double> bz[2];
+    for (int v = 0; v < 2; v++) {
+        d = w; t0 = omp_get_wtime(); floydPar(d, nxt, th[v], busy); tot[v] = omp_get_wtime() - t0;
+        bz[v] = busy; ok[v] = (d == ds);
+    }
+    long long nn = w.size();
+    cout << fixed << setprecision(3);
+    cout << "\nn = " << nn << " вершин, перевірок n^3 = " << nn * nn * nn << "\n\n";
+    cout << "Версія       Потоків     Час, мс   S = T1/Tp   E = S/p   Результат\n";
+    cout << "--------------------------------------------------------------------\n";
+    cout << "Послідовна   " << setw(7) << 1 << setw(12) << tSeq * 1000 << setw(12) << 1.0 << setw(9) << "100%" << "   еталон\n";
+    for (int v = 0; v < 2; v++) {
+        double S = tSeq / tot[v], E = S / th[v] * 100;
+        cout << "OpenMP       " << setw(7) << th[v] << setw(12) << tot[v] * 1000 << setw(12) << S
+             << setw(8) << setprecision(1) << E << "%" << setprecision(3)
+             << (ok[v] ? "   збігається з послідовним" : "   ВІДРІЗНЯЄТЬСЯ") << "\n";
+    }
+    cout << "\nЧас обчислень кожного потоку, мс (без очікування на бар'єрах):\n";
+    for (int v = 0; v < 2; v++) {
+        cout << "  " << th[v] << " потоки:";
+        for (int t = 0; t < th[v]; t++) cout << "  потік " << t << " = " << bz[v][t] * 1000 << (t + 1 < th[v] ? ";" : "");
+        cout << "\n";
     }
     cout.unsetf(ios::fixed);
 }
